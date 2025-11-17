@@ -1,0 +1,82 @@
+{
+  "project_info": {
+    "project_number": "633697225197",
+    "project_id": "elles-a24ce",
+    "storage_bucket": "elles-a24ce.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:633697225197:android:70b4f6bebcc4325d14bfe4",
+        "android_client_info": {
+          "package_name": "com.example.admin"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "633697225197-19s5ssjtr9jp5k8kpvkho0t072v3o7re.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA6AJR-M04q8BsU55sbL--_qYyShTGPzyg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "633697225197-19s5ssjtr9jp5k8kpvkho0t072v3o7re.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "633697225197-l0rd6aountqr7g8vk0amodi8l9fo16eb.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.vente"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:633697225197:android:350f24376292cb9014bfe4",
+        "android_client_info": {
+          "package_name": "com.example.vente"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "633697225197-19s5ssjtr9jp5k8kpvkho0t072v3o7re.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA6AJR-M04q8BsU55sbL--_qYyShTGPzyg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "633697225197-19s5ssjtr9jp5k8kpvkho0t072v3o7re.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "633697225197-l0rd6aountqr7g8vk0amodi8l9fo16eb.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.vente"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
