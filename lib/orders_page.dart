@@ -11,8 +11,7 @@ class OrdersPage extends StatefulWidget {
 
 class _OrdersPageState extends State<OrdersPage> {
   late Future<List<Map<String, dynamic>>> ordersFuture;
-  // set of updating order ids to show loader on the button
-  final Set<String> _updating = {};
+  final Set<String> _updating = {}; // loading indicator for update
 
   @override
   void initState() {
@@ -20,7 +19,7 @@ class _OrdersPageState extends State<OrdersPage> {
     ordersFuture = getAllOrders();
   }
 
-  // Fetch all orders from users/{userId}/orders
+  /// Fetch all orders from all users
   Future<List<Map<String, dynamic>>> getAllOrders() async {
     try {
       List<Map<String, dynamic>> allOrders = [];
@@ -30,6 +29,14 @@ class _OrdersPageState extends State<OrdersPage> {
       for (var userDoc in usersSnapshot.docs) {
         String userId = userDoc.id;
 
+        // récupérer nom + prenom
+        String firstname = userDoc.data().toString().contains('nom')
+            ? userDoc['nom']
+            : 'Nom';
+        String lastname = userDoc.data().toString().contains('prenom')
+            ? userDoc['prenom']
+            : 'Prénom';
+
         QuerySnapshot ordersSnapshot = await FirebaseFirestore.instance
             .collection('users')
             .doc(userId)
@@ -38,19 +45,20 @@ class _OrdersPageState extends State<OrdersPage> {
 
         for (var orderDoc in ordersSnapshot.docs) {
           var data = orderDoc.data() as Map<String, dynamic>;
-          // add metadata to be able to update later
+
           data['orderId'] = orderDoc.id;
           data['userId'] = userId;
+          data['clientName'] = "$firstname $lastname";
+
           allOrders.add(data);
         }
       }
 
-      // Optionally sort by timestamp (if many orders)
       allOrders.sort((a, b) {
         final ta = a['timestamp'];
         final tb = b['timestamp'];
         if (ta is Timestamp && tb is Timestamp) {
-          return tb.compareTo(ta); // descending
+          return tb.compareTo(ta);
         }
         return 0;
       });
@@ -62,69 +70,47 @@ class _OrdersPageState extends State<OrdersPage> {
     }
   }
 
-  // Cycle status: En attente -> En cours de livraison -> Livré
-  String _nextStatus(String? current) {
-    if (current == null) return 'En cours de livraison';
-    final s = current.trim().toLowerCase();
-    if (s == 'en attente' || s == 'en_attente' || s == 'pending') {
-      return 'En cours de livraison';
-    } else if (s == 'en cours de livraison' ||
-        s == 'encoursdelivraison' ||
-        s == 'in_progress' ||
-        s == 'in progress') {
-      return 'Livré';
-    } else if (s == 'livré' || s == 'livre' || s == 'delivered') {
-      return 'Livré'; // already final
-    } else {
-      // fallback: advance one step
-      return 'En cours de livraison';
-    }
-  }
-
-  Future<void> updateOrderStatus(
-      {required String userId,
-      required String orderId,
-      String? currentStatus}) async {
+  /// Update order status (manual version)
+  Future<void> updateOrderStatus({
+    required String userId,
+    required String orderId,
+    required String currentStatus,
+  }) async {
     if (userId.isEmpty || orderId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('userId ou orderId manquant')),
+        const SnackBar(content: Text('userId ou orderId manquant !')),
       );
       return;
     }
-
-    final newStatus = _nextStatus(currentStatus);
 
     final orderKey = '$userId/$orderId';
     setState(() => _updating.add(orderKey));
 
     try {
-      final ref = FirebaseFirestore.instance
+      await FirebaseFirestore.instance
           .collection('users')
           .doc(userId)
           .collection('orders')
-          .doc(orderId);
+          .doc(orderId)
+          .update({'status': currentStatus});
 
-      await ref.update({'status': newStatus});
-      debugPrint('Order $orderId updated to $newStatus for user $userId');
-
-      // refresh the list
       setState(() {
         ordersFuture = getAllOrders();
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Statut changé -> $newStatus')),
+        SnackBar(content: Text("Statut changé → $currentStatus")),
       );
-    } catch (e, st) {
-      debugPrint('updateOrderStatus error: $e\n$st');
+    } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erreur lors de la mise à jour: $e')),
+        SnackBar(content: Text("Erreur : $e")),
       );
     } finally {
       setState(() => _updating.remove(orderKey));
     }
   }
 
+  /// UI product
   Widget _buildProductItem(Map<String, dynamic> product) {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
@@ -158,14 +144,54 @@ class _OrdersPageState extends State<OrdersPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(product['name'] ?? 'Produit', style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text(product['name'] ?? 'Produit',
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
                 if (product['description'] != null)
-                  Text(product['description'], maxLines: 2, overflow: TextOverflow.ellipsis),
-                Text("${product['price'] ?? 0} DT", style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(
+                    product['description'],
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                Text(
+                  "${product['price'] ?? 0} DT",
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// status button
+  Widget _statusBtn({
+    required String label,
+    required Color color,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? color : color.withOpacity(0.15),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Center(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: selected ? Colors.white : color,
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -189,9 +215,7 @@ class _OrdersPageState extends State<OrdersPage> {
 
           return RefreshIndicator(
             onRefresh: () async {
-              setState(() {
-                ordersFuture = getAllOrders();
-              });
+              setState(() => ordersFuture = getAllOrders());
               await ordersFuture;
             },
             child: ListView.builder(
@@ -199,72 +223,142 @@ class _OrdersPageState extends State<OrdersPage> {
               itemCount: orders.length,
               itemBuilder: (context, index) {
                 final order = orders[index];
-                final userId = order['userId'] ?? '';
-                final orderId = order['orderId'] ?? '';
-                final email = order['email'] ?? 'email inconnu';
-                final paymentMethod = order['paymentMethod'] ?? '';
+                final userId = order['userId'];
+                final orderId = order['orderId'];
+                final clientName = order['clientName'] ?? '';
                 final status = order['status'] ?? 'En attente';
+                final paymentMethod = order['paymentMethod'] ?? '';
+                final email = order['email'] ?? 'email inconnu';
                 final total = order['total'] ?? 0;
+
                 final timestamp = order['timestamp'];
-                String dateStr = 'Date inconnue';
+                String dateStr = "Date inconnue";
                 if (timestamp is Timestamp) {
-                  dateStr = DateFormat('dd/MM/yyyy – HH:mm').format(timestamp.toDate());
+                  dateStr = DateFormat('dd/MM/yyyy – HH:mm')
+                      .format(timestamp.toDate());
                 }
 
-                final products = (order['products'] is List) ? List.from(order['products']) : [];
+                final products =
+                    (order['products'] is List) ? List.from(order['products']) : [];
 
-                final orderKey = '$userId/$orderId';
-                final isUpdating = _updating.contains(orderKey);
+                final isUpdating =
+                    _updating.contains("$userId/$orderId");
 
-                Color statusColor = Colors.orange;
                 final sLower = status.toString().toLowerCase();
-                if (sLower.contains('en cours') || sLower.contains('cours')) statusColor = Colors.blue;
-                if (sLower.contains('livré') || sLower.contains('livre') || sLower.contains('deliv')) statusColor = Colors.green;
+                Color statusColor = Colors.orange;
+                if (sLower.contains("cours")) statusColor = Colors.blue;
+                if (sLower.contains("livr")) statusColor = Colors.green;
 
                 return Card(
-                  elevation: 4,
+                  elevation: 3,
                   margin: const EdgeInsets.symmetric(vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   child: Padding(
                     padding: const EdgeInsets.all(14),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        Text("Commande #$orderId", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                          decoration: BoxDecoration(color: statusColor.withOpacity(0.15), borderRadius: BorderRadius.circular(8)),
-                          child: Text(status, style: TextStyle(color: statusColor, fontWeight: FontWeight.w600)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // TITLE with name
+                       Column(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    // Commande + Nom
+    Text(
+      "Commande #$orderId – $clientName",
+      style: const TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.bold,
+      ),
+    ),
+
+    const SizedBox(height: 6),
+
+    // Status badge
+    Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: statusColor.withOpacity(0.15),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          status,
+          style: TextStyle(
+            color: statusColor,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    ),
+  ],
+),
+
+
+                        const SizedBox(height: 8),
+                        Text("Email : $email"),
+                        Text("Méthode : $paymentMethod"),
+                        Text("Date : $dateStr"),
+
+                        const SizedBox(height: 10),
+                        const Text("Produits :",
+                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 8),
+
+                        ...products.map((p) =>
+                            _buildProductItem(Map<String, dynamic>.from(p))),
+
+                        const Divider(),
+                        Text("Total : $total DT",
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.bold)),
+
+                        const SizedBox(height: 10),
+
+                        // 3 status buttons
+                        Row(
+                          children: [
+                            _statusBtn(
+                              label: "En attente",
+                              color: Colors.orange,
+                              selected: sLower.contains("attente"),
+                              onTap: isUpdating
+                                  ? () {}
+                                  : () => updateOrderStatus(
+                                        userId: userId,
+                                        orderId: orderId,
+                                        currentStatus: "En attente",
+                                      ),
+                            ),
+                           _statusBtn(
+  label: "En cours",
+  color: Colors.blue,
+  selected: sLower == "en cours de livraison",
+  onTap: isUpdating
+      ? () {}
+      : () => updateOrderStatus(
+            userId: userId,
+            orderId: orderId,
+            currentStatus: "En cours de livraison",
+          ),
+),
+
+_statusBtn(
+  label: "Livré",
+  color: Colors.green,
+  selected: sLower == "livré",
+  onTap: isUpdating
+      ? () {}
+      : () => updateOrderStatus(
+            userId: userId,
+            orderId: orderId,
+            currentStatus: "Livré",
+          ),
+),
+
+                          ],
                         ),
-                      ]),
-                      const SizedBox(height: 8),
-                      Text("Email : $email"),
-                      Text("Méthode : $paymentMethod"),
-                      Text("Date : $dateStr"),
-                      const SizedBox(height: 10),
-                      const Text("Produits :", style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 8),
-                      ...products.map((p) {
-                        return _buildProductItem(Map<String, dynamic>.from(p));
-                      }).toList(),
-                      const Divider(),
-                      Text("Total : $total DT", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 10),
-                      Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                        ElevatedButton.icon(
-                          onPressed: isUpdating
-                              ? null
-                              : () {
-                                  if (userId == '' || orderId == '') {
-                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('userId/orderId manquant')));
-                                    return;
-                                  }
-                                  updateOrderStatus(userId: userId, orderId: orderId, currentStatus: status);
-                                },
-                          icon: isUpdating ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.check),
-                          label: Text(isUpdating ? 'Mise à jour...' : 'Changer statut'),
-                        ),
-                      ]),
-                    ]),
+                      ],
+                    ),
                   ),
                 );
               },
